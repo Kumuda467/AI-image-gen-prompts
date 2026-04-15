@@ -1,0 +1,54 @@
+services:
+  # Backend
+  - type: web
+    name: ai-prompt-backend
+    env: python
+    buildCommand: |
+      cd backend
+      pip install -r requirements.txt
+      python manage.py collectstatic --no-input
+      python manage.py migrate
+    startCommand: |
+      cd backend
+      gunicorn config.wsgi:application
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-prompt-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: ai-prompt-cache
+          property: connectionString
+
+  # Frontend
+  - type: web
+    name: ai-prompt-frontend
+    env: node
+    buildCommand: |
+      cd frontend
+      npm install
+      npm run build
+    startCommand: |
+      # For a static site, Render usually handles this, 
+      # but if we deploy as a web service we need a server.
+      # Better to deploy as a static site (see below).
+      cd frontend/dist/ai-prompt-library-frontend/browser
+      npx serve -s .
+    envVars:
+      - key: NODE_VERSION
+        value: 18.0.0
+
+databases:
+  - name: ai-prompt-db
+    plan: free
+
+redis:
+  - name: ai-prompt-cache
+    plan: free
+    ipAllowList: [] # empty allows internal connections only
